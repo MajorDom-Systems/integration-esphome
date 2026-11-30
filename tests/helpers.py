@@ -51,7 +51,7 @@ async def hub_pairs(
     draft: ESPhomeDeviceState | None = None,
 ) -> UUID:
     """What the Hub does (`DeviceProvider`): pair into a draft, roll back with `unpair` on a failure, else save the
-    device, report it connected and fetch it."""
+    device, report it connected, fetch it and save what it returns."""
     draft = draft or _forms.get(discovery.id, draft_of(discovery)).model_copy(deep=True)
     try:
         device = await controller.pair_device(discovery, draft, credentials)
@@ -65,7 +65,10 @@ async def hub_pairs(
     if device.available:
         await controller.output.controller_did_connect_device(controller, physical_id=device.physical_id)
     with contextlib.suppress(Exception):
-        await controller.fetch(ESPhomeDevice.model_validate(device.model_dump()))
+        state = await controller.fetch(ESPhomeDevice.model_validate(device.model_dump()))
+        if state is not None:
+            async with controller.platform.device_repository(controller) as repo:
+                await repo.save(ESPhomeDevice.model_validate(state.model_dump()))
     return device.physical_id
 
 

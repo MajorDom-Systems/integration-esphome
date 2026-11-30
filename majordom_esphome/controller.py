@@ -254,9 +254,9 @@ class ESPhomeController(
         # ESPHome has no identify action, so there is nothing to send to the device
         logger.info(f"Identify called for {device.physical_id}: not supported by ESPHome")
 
-    async def fetch(self, device: ESPhomeDevice):
-        """Take a just paired node in, or connect a paired one whose connection is gone; report its values if it is
-        connected. The connection retries by itself: nothing here waits for it."""
+    async def fetch(self, device: ESPhomeDevice) -> ESPhomeDeviceState | None:
+        """Take a just paired node in, or connect a paired one whose connection is gone; return it as it reads now,
+        None while it is not connected. The connection retries by itself: nothing here waits for it."""
         if (paired := self._unpark(device.physical_id)) is not None:
             await self._take_in(device.physical_id, paired)
         elif device.physical_id not in self._connections and device.integration_data.addresses:
@@ -266,8 +266,8 @@ class ESPhomeController(
             await connection.start()
         connection = self._connections.get(device.physical_id)
         if connection is None or not connection.ready:
-            raise ConnectionError("Device not connected")
-        await self._report_snapshot(device.physical_id)
+            return None
+        return self._read(device, connection)
 
     async def send_command(
         self,
@@ -609,9 +609,9 @@ class ESPhomeController(
     def _parameter_id(self, device_id: UUID, entity: EntityInfo, sub_field: str) -> UUID:
         return self.parameter_uuid(device_id, f"{entity.object_id}_{sub_field}")
 
-    async def _report_snapshot(self, device_id: UUID):
-        """Report the last known value of every parameter in a single batch, the kept settings included."""
-        connection = self._connections[device_id]
+    def _read(self, device: ESPhomeDevice, connection: ESPhomeDeviceConnection) -> ESPhomeDeviceState:
+        """The node as it is now: every parameter with the last known value, the kept settings included."""
+        device_id = device.physical_id
         entities = connection.get_entities()
         events = [
             event
@@ -619,16 +619,35 @@ class ESPhomeController(
             if key in entities
             for event in self._events(device_id, entities[key], state)
         ]
-        device = await self._update_device(device_id)
-        settings = device.integration_data.settings if device is not None else {}
         for entity in entities.values():
-            for field, value in settings.get(entity.object_id, {}).items():
+            for field, value in device.integration_data.settings.get(entity.object_id, {}).items():
                 if value is None:  # a cleared setting
                     continue
                 parameter_id = self._parameter_id(device_id, entity, field)
                 events.append(DeviceParameterChange(physical_id=device_id, parameter_id=parameter_id, value=value))
-        if events:
-            await self.output.controller_did_receive_events(self, events)
+        values = {event.parameter_id: event.value for event in events}
+        parameters = [
+            self._build_parameter(device_id, entity, component, spec)
+            for entity in entities.values()
+            if (component := mapper.component_type_of(entity)) is not None
+            for spec in mapper.parameter_specs(entity, component)
+        ]
+        main_parameter = device.main_parameter if any(p.id == device.main_parameter for p in parameters) else None
+        return ESPhomeDeviceState.model_validate(
+            device.model_dump()
+            | {
+                "parameters": [
+                    ParameterState[ESPhomeParameterIntegrationData].model_validate(
+                        p.model_dump() | {"value": values.get(p.id)}
+                    )
+                    for p in parameters
+                ],
+                "main_parameter": main_parameter
+                or next((p.id for p in parameters if p.can_be_main_parameter and p.role == "control"), None),
+                "available": True,
+                "last_error": None,
+            }
+        )
 
     def _build_parameter(
         self, device_id: UUID, entity: EntityInfo, component: str, spec: ParameterSpec, parent: str | None = None
@@ -832,18 +851,6 @@ class ESPhomeController(
             await conn.start()
             await conn.wait_ready()
 
-            parameters = [
-                self._build_parameter(discovery.id, entity, component, spec)
-                for entity in conn.get_entities().values()
-                if (component := mapper.component_type_of(entity)) is not None
-                for spec in mapper.parameter_specs(entity, component)
-            ]
-            draft.parameters = [
-                ParameterState[ESPhomeParameterIntegrationData].model_validate(p.model_dump()) for p in parameters
-            ]
-            draft.main_parameter = next(
-                (p.id for p in parameters if p.can_be_main_parameter and p.role == "control"), None
-            )
             draft.available = True
             draft.last_error = None
             draft.integration_data.addresses = conn.addresses

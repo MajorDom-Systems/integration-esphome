@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
-from aioesphomeapi import CameraInfo, LightInfo, SwitchInfo
+from aioesphomeapi import CameraInfo, LightInfo, SwitchInfo, SwitchState
 from majordom_integration_sdk import DeviceIdTakenError, Endpoint, PeripheralChange, Peripherals, Platform
 from majordom_integration_sdk.schemas.command import DeviceCommand
 from majordom_integration_sdk.schemas.device import Discovery
@@ -216,6 +216,57 @@ async def test_pairing_onto_the_picked_record_keeps_only_what_is_this_nodes(
     assert (filled.integration_data.settings, filled.integration_data.encryption_key) == ({}, None)
 
 
+async def test_pairing_leaves_the_parameters_to_fetch(
+    controller: ESPhomeController, mock_discovery: Discovery, mock_connection: Any, make_entity: Any
+):
+    _, connection = mock_connection
+    connection.get_entities.return_value = {SWITCH_KEY: make_entity(SwitchInfo, SWITCH_KEY, "Relay")}
+
+    filled = await controller.pair_device(mock_discovery, draft_of(mock_discovery), None)
+
+    assert filled.available
+    assert filled.parameters == []
+    connection.get_entities.assert_not_called()
+
+
+async def test_fetch_returns_the_read_device_and_saves_nothing(
+    controller: ESPhomeController, mock_paired: ESPhomeDevice, mock_connection: Any, output: RecordingControllerOutput
+):
+    _, connection = mock_connection
+    relay = param(mock_paired, "Relay")
+    await controller._on_state(
+        mock_paired.physical_id,
+        connection.get_entities.return_value[SWITCH_KEY],
+        SwitchState(key=SWITCH_KEY, state=True),
+    )
+    emptied = mock_paired.model_copy(update={"parameters": [], "available": False})
+    async with controller.platform.device_repository(controller) as repo:
+        await repo.save(emptied)
+    output.events.clear()
+
+    read = await controller.fetch(emptied)
+
+    assert read is not None
+    assert (read.id, read.physical_id, read.available) == (mock_paired.id, mock_paired.physical_id, True)
+    assert {p.id for p in read.parameters} == {p.id for p in mock_paired.parameters}
+    assert next(p for p in read.parameters if p.id == relay.id).value is True
+    assert read.main_parameter in {p.id for p in read.parameters}
+    assert not output.events, "fetch returns what it read: events are for what the device changes by itself"
+    async with controller.platform.device_repository(controller) as repo:
+        stored = await repo.get(physical_id=mock_paired.physical_id, as_=ESPhomeDevice)
+    assert stored is not None
+    assert (stored.parameters, stored.available) == ([], False)
+
+
+async def test_fetch_returns_none_while_the_node_does_not_answer(
+    controller: ESPhomeController, mock_paired: ESPhomeDevice, mock_connection: Any
+):
+    _, connection = mock_connection
+    connection.ready = False
+
+    assert await controller.fetch(mock_paired) is None
+
+
 async def test_fetch_connects_again_only_once_the_connection_is_gone(
     controller: ESPhomeController, mock_paired: ESPhomeDevice, mock_connection: Any
 ):
@@ -253,13 +304,12 @@ async def test_a_paired_node_the_hub_never_saves_is_let_go_of(
     connection.stop.assert_awaited_once()
 
 
-async def test_fetch_of_unknown_device_raises(controller: ESPhomeController, mock_paired: ESPhomeDevice):
+async def test_fetch_of_unknown_device_returns_none(controller: ESPhomeController, mock_paired: ESPhomeDevice):
     stranger = mock_paired.model_copy(
         update={"physical_id": UUID(int=1), "integration_data": ESPhomeDeviceIntegrationData()}
     )
 
-    with pytest.raises(ConnectionError):
-        await controller.fetch(stranger)
+    assert await controller.fetch(stranger) is None
 
 
 def test_it_needs_zeroconf_and_borrows_the_router_never_raw_bluetooth():

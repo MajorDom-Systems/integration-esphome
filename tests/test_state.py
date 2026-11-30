@@ -6,7 +6,7 @@ from majordom_integration_sdk.testing import RecordingControllerOutput
 
 from majordom_esphome.controller import ESPhomeController
 from majordom_esphome.models import ESPhomeDevice
-from tests.helpers import assert_values_match_parameters, changes, param, values, wait_for_value, wait_until
+from tests.helpers import assert_values_match_parameters, param, values, wait_for_value
 from tests.virtual.runner import VirtualDevice
 
 
@@ -62,32 +62,23 @@ async def test_changes_made_on_the_device_are_pushed(
         await client.disconnect()
 
 
-async def test_fetch_reports_the_current_value_of_every_readable_parameter(
+async def test_fetch_returns_the_current_value_of_every_readable_parameter(
     controller: ESPhomeController, settled: ESPhomeDevice, output: RecordingControllerOutput
 ):
     output.events.clear()
 
-    await controller.fetch(settled)
+    read = await controller.fetch(settled)
 
-    reported = {e.parameter_id for e in changes(output)}
+    assert read is not None
+    read_values = {p.id: p.value for p in read.parameters}
     for entity in ("Temperature", "Humidity", "Dust", "Distance", "Motion", "Status", "Target Temp", "Mode"):
-        assert param(settled, entity).id in reported, entity
-    assert_values_match_parameters(output, settled)
+        assert read_values[param(settled, entity).id] is not None, entity
+    assert read_values[param(settled, "Temperature").id] == 21.5
 
 
-async def test_fetch_reports_in_one_batch(controller: ESPhomeController, settled: ESPhomeDevice, output):
-    batches: list[int] = []
-    original = output.controller_did_receive_events
-
-    async def spy(controller, events):
-        events = list(events)
-        batches.append(len(events))
-        await original(controller, events)
-
-    output.controller_did_receive_events = spy  # type: ignore[method-assign]
-    await wait_until(lambda: True)
-    batches.clear()
+async def test_fetch_reports_nothing_as_events(controller: ESPhomeController, settled: ESPhomeDevice, output):
+    output.events.clear()
 
     await controller.fetch(settled)
 
-    assert len(batches) == 1 and batches[0] >= 8
+    assert not output.events

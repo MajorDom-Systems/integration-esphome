@@ -144,7 +144,8 @@ async def test_pairing_fills_the_draft_and_saves_nothing_itself(
 
     assert (filled.physical_id, filled.name, filled.available) == (discovery.id, "Kitchen relay", True)
     assert filled.id == hub_id, "the Hub's id is not touched"
-    assert filled.parameters and filled.integration_data.addresses
+    assert filled.integration_data.addresses
+    assert not filled.parameters, "the parameters come from fetch"
     async with controller.platform.device_repository(controller) as repo:
         assert await repo.get(physical_id=discovery.id) is None  # the Hub saves it
     await asyncio.sleep(0.1)
