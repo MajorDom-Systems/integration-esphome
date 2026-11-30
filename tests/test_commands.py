@@ -151,9 +151,12 @@ async def test_the_transition_is_a_setting_kept_and_added_to_later_light_command
     await command(controller, paired, "Virtual Light", "state", True)
 
     await device.wait_log("Transition length: 1.5s")
-    output.events.clear()
-    await controller.fetch(paired)
-    await wait_for_value(output, transition, lambda v: v == 1.5)  # kept across fetches
+    async with controller.platform.device_repository(controller) as repo:
+        stored = await repo.get(physical_id=paired.physical_id, as_=ESPhomeDevice)
+    assert stored is not None
+    read = await controller.fetch(stored)
+    assert read is not None
+    assert next(p.value for p in read.parameters if p.id == transition.id) == 1.5  # kept across fetches
 
 
 async def test_the_flash_command_takes_its_length_as_an_argument(

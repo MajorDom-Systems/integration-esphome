@@ -132,7 +132,7 @@ async def test_every_entity_kind_works_end_to_end(
             await asyncio.sleep(0.2)
 
         await asyncio.sleep(0.5)
-        await controller.fetch(device)  # raises when the connection was lost
+        assert await controller.fetch(device) is not None, "the connection was lost"
         assert node.running, f"the {kind} node died:\n{node.log[-1500:]}"
         assert_values_match_parameters(output, device)
     finally:
