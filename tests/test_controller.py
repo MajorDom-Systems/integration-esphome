@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
-from aioesphomeapi import CameraInfo, LightInfo, SwitchInfo, SwitchState
+from aioesphomeapi import CameraInfo, LightInfo, SwitchInfo
+from aioesphomeapi import SwitchState as _SwitchState
 from majordom_integration_sdk import DeviceIdTakenError, Endpoint, PeripheralChange, Peripherals, Platform
 from majordom_integration_sdk.schemas.command import DeviceCommand
 from majordom_integration_sdk.schemas.device import Discovery
@@ -22,6 +23,7 @@ from majordom_esphome.models import ESPhomeDevice, ESPhomeDeviceIntegrationData
 from tests.helpers import ROOM, assert_not_paired, draft_of, hub_pairs, param, user_picks
 from tests.virtual.mdns import Advert, FakeMDNS, settle
 
+SwitchState: Any = _SwitchState  # the library's cython states are not typed for their keyword arguments
 SWITCH_KEY = 7  # deliberately different from every other number in the tests
 
 
