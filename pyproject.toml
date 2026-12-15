@@ -1,6 +1,6 @@
 [project]
 name = "majordom-esphome"
-version = "0.1.6"
+version = "0.1.7"
 description = "ESPHome integration for MajorDom — bridges ESPHome devices into the MajorDom language."
 authors = [
     { name = "Parker Industries" },
