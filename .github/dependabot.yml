@@ -15,6 +15,8 @@ updates:
   - package-ecosystem: "pip"
     directory: "/"
     target-branch: "develop"
+    # keep the runtime floors: raising them makes releases uninstallable next to the Hub's other pins
+    versioning-strategy: lockfile-only
     schedule:
       interval: "weekly"
     commit-message:
