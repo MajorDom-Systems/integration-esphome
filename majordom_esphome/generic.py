@@ -30,6 +30,7 @@ from typing import Any
 
 import aioesphomeapi
 from aioesphomeapi import COMPONENT_TYPE_TO_INFO, APIClient, EntityState, LightColorCapability, WaterHeaterFeature
+from majordom_integration_sdk import InvalidCommandError
 from majordom_integration_sdk.schemas.parameter import (
     ParameterDataType,
     ParameterRole,
@@ -419,7 +420,7 @@ def _to_hub(component: str, field: Field, value: Any, entity: Any) -> Any:
 
 def as_bool(value: Any) -> bool:
     if value not in (True, False):  # also accepts 0 and 1
-        raise ValueError(f"Expected a boolean, got {value!r}")
+        raise InvalidCommandError(f"Expected a boolean, got {value!r}")
     return bool(value)
 
 
@@ -427,10 +428,10 @@ def as_number(value: Any, parameter: ESPhomeParameter) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"Expected a number, got {value!r}") from exc
+        raise InvalidCommandError(f"Expected a number, got {value!r}") from exc
     low, high = parameter.min_value, parameter.max_value
     if (low is not None and number < low) or (high is not None and number > high):
-        raise ValueError(f"{parameter.name}: {number} is outside {low}..{high}")
+        raise InvalidCommandError(f"{parameter.name}: {number} is outside {low}..{high}")
     return number
 
 
@@ -446,7 +447,7 @@ def enum_key(parameter: ESPhomeParameter, value: Any) -> int:
         value = int(value) if value.isdecimal() else value
     # True equals 1, yet names no option
     if isinstance(value, bool) or not isinstance(value, int | float) or value not in options:
-        raise ValueError(f"{parameter.name}: no option {value!r}")
+        raise InvalidCommandError(f"{parameter.name}: no option {value!r}")
     return int(value)
 
 
@@ -461,7 +462,7 @@ def command_args(
     name = parameter.integration_data.sub_field or ""
     field = next((f for f in fields_of(component) if f.name == name and f.in_command), None)
     if field is None:
-        raise ValueError(f"{parameter.name} cannot be set")
+        raise InvalidCommandError(f"{parameter.name} cannot be set")
     if field.is_group:
         return _group_args(component, field, parameter, value, settings)
     args = {name: _to_device(component, field, parameter, value)}
@@ -480,7 +481,9 @@ def _group_args(
     default is used, if any.
     """
     if not isinstance(value, dict):
-        raise ValueError(f"{parameter.name}: expected the values of {[c.name for c in field.children]}, got {value!r}")
+        raise InvalidCommandError(
+            f"{parameter.name}: expected the values of {[c.name for c in field.children]}, got {value!r}"
+        )
     children = {sub.integration_data.sub_field: sub for sub in sub_parameters(parameter)}
     by_key = {str(key): item for key, item in value.items()}
     args = {}
@@ -494,7 +497,7 @@ def _group_args(
                 args[child.name] = settings[child.name]
             continue
         if raw is None:
-            raise ValueError(f"{parameter.name}: {child.name} is missing")
+            raise InvalidCommandError(f"{parameter.name}: {child.name} is missing")
         args[child.name] = _to_device(component, child, sub, raw)
     return args
 

@@ -16,6 +16,7 @@ from aioesphomeapi import ZERO_NOISE_PSK, APIClient, ButtonInfo, EntityInfo, Ent
 from majordom_integration_sdk import (
     AbstractController,
     DeviceIdTakenError,
+    DeviceNotFoundError,
     DeviceUnreachableError,
     MissingCredentialsError,
     Need,
@@ -287,14 +288,14 @@ class ESPhomeController(
             await self._update_device(
                 device.physical_id, last_error=f"{parameter.name} could not be set: device not connected"
             )
-            raise ConnectionError("Device not connected")
+            raise DeviceUnreachableError("Device not connected")
 
         stored = await self._update_device(device.physical_id)
         settings = stored.integration_data.settings.get(data.object_id or "", {}) if stored is not None else {}
         args = mapper.build_command_args(parameter, command.value, self._states.get(device.physical_id, {}), settings)
         try:
             await connection.send_command(args["key"], data.component_type, args)
-        except ConnectionError:
+        except DeviceUnreachableError:
             await self._update_device(
                 device.physical_id, last_error=f"{parameter.name} could not be set: device not connected"
             )
@@ -684,7 +685,7 @@ class ESPhomeController(
         async with self.platform.device_repository(self) as repo:
             device = await repo.get(physical_id=device_id, as_=ESPhomeDevice)
             if device is None:
-                raise ValueError(f"Unknown device {device_id}")
+                raise DeviceNotFoundError(f"Unknown device {device_id}")
             settings = {**device.integration_data.settings}
             settings[object_id] = {**settings.get(object_id, {}), field: kept}
             data = device.integration_data.model_copy(update={"settings": settings})

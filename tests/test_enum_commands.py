@@ -18,6 +18,7 @@ from aioesphomeapi import (
     SelectInfo,
     SelectState,
 )
+from majordom_integration_sdk import InvalidCommandError
 
 from majordom_esphome import mapper
 from majordom_esphome.models import ESPhomeParameter
@@ -83,7 +84,7 @@ def test_an_enum_is_set_by_its_key_or_its_label(
 def test_an_enum_value_that_names_no_option_is_rejected(
     entity: EntityInfo, sub_field: str, key: int, label: str, sent: Any, value: Any
 ):
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidCommandError):
         mapper.build_command_args(parameter(entity, sub_field), value, {})
 
 

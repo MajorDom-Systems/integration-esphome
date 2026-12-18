@@ -5,19 +5,29 @@ Entities are real `aioesphomeapi` descriptions (what a device actually reports),
 
 import asyncio
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import UUID
 
 import pytest
-from aioesphomeapi import CameraInfo, LightInfo, SwitchInfo
+from aioesphomeapi import APIConnectionError, CameraInfo, LightInfo, SwitchInfo
 from aioesphomeapi import SwitchState as _SwitchState
-from majordom_integration_sdk import DeviceIdTakenError, Endpoint, PeripheralChange, Peripherals, Platform
+from majordom_integration_sdk import (
+    DeviceIdTakenError,
+    DeviceNotFoundError,
+    DeviceUnreachableError,
+    Endpoint,
+    InvalidCommandError,
+    PeripheralChange,
+    Peripherals,
+    Platform,
+)
 from majordom_integration_sdk.schemas.command import DeviceCommand
 from majordom_integration_sdk.schemas.device import Discovery
 from majordom_integration_sdk.schemas.parameter import ParameterDataType, ParameterRole
 from majordom_integration_sdk.testing import RecordingControllerOutput
 
 import majordom_esphome
+from majordom_esphome.connection import ESPhomeDeviceConnection
 from majordom_esphome.controller import ESPhomeController
 from majordom_esphome.models import ESPhomeDevice, ESPhomeDeviceIntegrationData
 from tests.helpers import ROOM, assert_not_paired, draft_of, hub_pairs, param, user_picks
@@ -119,7 +129,7 @@ async def test_command_to_disconnected_device_fails_visibly(
     await controller.unpair(mock_paired)
     relay = param(mock_paired, "Relay")
 
-    with pytest.raises(ConnectionError):
+    with pytest.raises(DeviceUnreachableError):
         await controller.send_command(
             DeviceCommand(device_id=mock_paired.id, parameter_id=relay.id, value=True), mock_paired, relay
         )
@@ -128,6 +138,44 @@ async def test_command_to_disconnected_device_fails_visibly(
         stored = await repo.get(physical_id=mock_paired.physical_id, as_=ESPhomeDevice)
     assert stored is not None
     assert stored.last_error, "a failed command must leave a user-readable last_error on the device"
+
+
+async def test_a_lost_link_during_a_command_is_unreachable_and_recorded(
+    controller: ESPhomeController, mock_paired: ESPhomeDevice, mock_connection: Any
+):
+    _, connection = mock_connection
+    connection.send_command.side_effect = DeviceUnreachableError("Device not connected")
+    relay = param(mock_paired, "Relay")
+
+    with pytest.raises(DeviceUnreachableError):
+        await controller.send_command(
+            DeviceCommand(device_id=mock_paired.id, parameter_id=relay.id, value=True), mock_paired, relay
+        )
+
+    async with controller.platform.device_repository(controller) as repo:
+        stored = await repo.get(physical_id=mock_paired.physical_id, as_=ESPhomeDevice)
+    assert stored is not None
+    assert stored.last_error
+
+
+async def test_the_connection_wraps_a_library_connection_error_as_unreachable():
+    connection = ESPhomeDeviceConnection(UUID(int=1), ["localhost"], 6053, None, lambda *_: None)
+    client = Mock()
+    client.switch_command.side_effect = APIConnectionError("socket closed")
+    connection._client = client
+    connection._ready.set()
+
+    with pytest.raises(DeviceUnreachableError) as raised:
+        await connection.send_command(1, "switch", {"key": 1, "state": True})
+
+    assert isinstance(raised.value.__cause__, APIConnectionError)
+
+
+async def test_a_setting_of_an_unknown_device_is_not_found(controller: ESPhomeController, mock_paired: ESPhomeDevice):
+    lamp = param(mock_paired, "Lamp", "state")
+
+    with pytest.raises(DeviceNotFoundError):
+        await controller._keep_setting(UUID(int=2), "lamp", "state", lamp, True)
 
 
 async def test_command_on_read_only_parameter_is_rejected(
@@ -143,7 +191,7 @@ async def test_command_on_read_only_parameter_is_rejected(
     assert stored is not None
     temperature = param(stored, "Temperature")
 
-    with pytest.raises(ValueError, match="read-only"):
+    with pytest.raises(InvalidCommandError, match="read-only"):
         await controller.send_command(
             DeviceCommand(device_id=stored.id, parameter_id=temperature.id, value=1.0), stored, temperature
         )

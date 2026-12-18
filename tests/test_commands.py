@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from majordom_integration_sdk import DeviceUnreachableError, InvalidCommandError
 from majordom_integration_sdk.schemas.command import DeviceCommand
 from majordom_integration_sdk.schemas.parameter import ParameterVisibility
 from majordom_integration_sdk.testing import RecordingControllerOutput
@@ -120,7 +121,7 @@ async def test_climate_mode_is_set_by_name(controller: ESPhomeController, paired
 async def test_invalid_commands_are_rejected_before_reaching_the_device(
     controller: ESPhomeController, paired: ESPhomeDevice, entity: str, sub_field: str, value: Any
 ):
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidCommandError):
         await command(controller, paired, entity, sub_field, value)
 
 
@@ -131,7 +132,7 @@ async def test_command_to_an_offline_device_fails_visibly(
     await device.stop()
     await wait_until(lambda: paired.physical_id in output.lost_devices, 15, "the device to be reported lost")
 
-    with pytest.raises(ConnectionError):
+    with pytest.raises(DeviceUnreachableError):
         await command(controller, paired, "Relay", "state", True)
 
     async with controller.platform.device_repository(controller) as repo:
