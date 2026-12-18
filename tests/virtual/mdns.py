@@ -30,6 +30,8 @@ class Advert:
     keyless: bool = False  # encryption is on but no key is set yet: the key is given at pairing
     zero_psk: bool = True  # a keyless node takes its key over the zero PSK (older firmware: only in plaintext)
     friendly_name: str | None = None
+    project_name: str | None = None
+    package_import_url: str | None = None
 
     @property
     def fqdn(self) -> str:
@@ -42,6 +44,10 @@ class Advert:
             properties[b"mac"] = self.mac.encode()
         if self.friendly_name:
             properties[b"friendly_name"] = self.friendly_name.encode()
+        if self.project_name:
+            properties[b"project_name"] = self.project_name.encode()
+        if self.package_import_url:
+            properties[b"package_import_url"] = self.package_import_url.encode()
         if self.encrypted:
             properties[b"api_encryption"] = NOISE_PROTOCOL.encode()
         elif self.keyless:
