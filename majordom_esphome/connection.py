@@ -13,6 +13,7 @@ from aioesphomeapi import (
     InvalidEncryptionKeyAPIError,
     RequiresEncryptionAPIError,
 )
+from majordom_integration_sdk import DeviceUnreachableError
 
 logger = logging.getLogger(__name__)
 
@@ -174,14 +175,14 @@ class ESPhomeDeviceConnection:
 
     async def send_command(self, entity_key: int, component_type: str, command_args: dict[str, Any]):
         if self._client is None or not self.ready:
-            raise ConnectionError("Device not connected")
+            raise DeviceUnreachableError("Device not connected")
         method = getattr(self._client, f"{component_type}_command", None)
         if method is None:
             raise ValueError(f"Unknown component type: {component_type}")
         try:
             method(**command_args)  # fire-and-forget: the device answers with a state update
         except APIConnectionError as exc:
-            raise ConnectionError("Device not connected") from exc
+            raise DeviceUnreachableError("Device not connected") from exc
 
     async def _run(self):
         delay = RECONNECT_DELAY_FIRST

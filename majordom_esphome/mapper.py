@@ -31,6 +31,7 @@ from aioesphomeapi import (
     SwitchState,
     TextSensorState,
 )
+from majordom_integration_sdk import InvalidCommandError
 from majordom_integration_sdk.schemas.parameter import (
     ParameterDataType,
     ParameterRole,
@@ -286,9 +287,9 @@ def build_command_args(
     `settings` are the kept settings of the parameter's entity (field -> value), e.g. a light's transition.
     """
     if parameter.role != ParameterRole.control:
-        raise ValueError(f"{parameter.name} is read-only")
+        raise InvalidCommandError(f"{parameter.name} is read-only")
     if is_local(parameter):
-        raise ValueError(f"{parameter.name} is a setting: nothing is sent to the device")
+        raise InvalidCommandError(f"{parameter.name} is a setting: nothing is sent to the device")
     data = parameter.integration_data
     sub_field = data.sub_field
     assert data.service_key is not None

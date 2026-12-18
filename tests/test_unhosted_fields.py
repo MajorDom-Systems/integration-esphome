@@ -21,6 +21,7 @@ from aioesphomeapi import (
     WaterHeaterInfo,
     WaterHeaterState,
 )
+from majordom_integration_sdk import InvalidCommandError
 from majordom_integration_sdk.schemas.parameter import (
     ParameterDataType,
     ParameterRole,
@@ -107,7 +108,7 @@ def test_a_custom_fan_mode_command_sends_the_option_name():
     parameter = parameter_of(entity, spec)
 
     assert mapper.build_command_args(parameter, 1, {}) == {"key": 77, "custom_fan_mode": "Gust"}
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidCommandError):
         mapper.build_command_args(parameter, 5, {})
 
 
