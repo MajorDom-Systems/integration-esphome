@@ -40,8 +40,8 @@ from majordom_integration_sdk.schemas.parameter import (
 
 from .models import ESPhomeParameter, ParameterSpec
 
-# No parameters make sense for these: a camera stream, one-shot events, raw infrared / radio frames
-SKIPPED = {"camera", "event", "infrared", "radio_frequency"}
+# No parameters make sense for these: a camera stream, raw infrared / radio frames
+SKIPPED = {"camera", "infrared", "radio_frequency"}
 STATE_NOISE = {"key", "device_id", "missing_state"}
 # ESPHome reports these as fractions (0-1); MajorDom expresses them as percentages
 FRACTIONS = {"position", "tilt", "volume", "brightness", "white", "color_brightness"}

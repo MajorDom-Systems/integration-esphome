@@ -22,6 +22,15 @@ UNITS_BY_SYMBOL: dict[str, ParameterUnit] = {
     "s": ParameterUnit.second,
     "kg": ParameterUnit.kilogram,
     "rpm": ParameterUnit.rpm,
+    "hpa": ParameterUnit.hectopascal,
+    "ppb": ParameterUnit.ppb,
+    "mm": ParameterUnit.millimeters,
+    "cm": ParameterUnit.centimeters,
+    "ms": ParameterUnit.millisecond,
+    "h": ParameterUnit.hour,
+    "db": ParameterUnit.decibel,
+    "dbm": ParameterUnit.decibel,
+    "b": ParameterUnit.bytes,
 }
 
 # Used only when the entity declares no unit of its own.
