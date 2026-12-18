@@ -277,8 +277,8 @@ async def test_pairing_leaves_the_parameters_to_fetch(
     filled = await controller.pair_device(mock_discovery, draft_of(mock_discovery), None)
 
     assert filled.available
-    assert filled.parameters == []
-    connection.get_entities.assert_not_called()
+    assert filled.parameters == []  # its entities only tell what the user left empty (icon, category)
+    assert filled.icon is None
 
 
 async def test_fetch_returns_the_read_device_and_saves_nothing(

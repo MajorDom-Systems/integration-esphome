@@ -8,6 +8,7 @@ from uuid import UUID
 from aioesphomeapi import (
     APIClient,
     APIConnectionError,
+    DeviceInfo,
     EntityInfo,
     EntityState,
     InvalidEncryptionKeyAPIError,
@@ -84,6 +85,8 @@ class ESPhomeDeviceConnection:
         self._consumer: asyncio.Task[None] | None = None
         self._entities: dict[int, EntityInfo] = {}
         self._states: asyncio.Queue[EntityState] = asyncio.Queue()
+        self._delivered: dict[int, EntityState] = {}  # the last state with a value the callback was given, by entity
+        self._awaited: dict[int, asyncio.Future[EntityState]] = {}
         self._ready = asyncio.Event()
         self._failed = asyncio.Event()
         self._disconnected = asyncio.Event()
@@ -172,6 +175,21 @@ class ESPhomeDeviceConnection:
 
     def get_entities(self) -> dict[int, EntityInfo]:
         return self._entities.copy()
+
+    async def read_device_info(self) -> DeviceInfo:
+        if self._client is None or not self.ready:
+            raise DeviceUnreachableError("Device not connected")
+        return await self._client.device_info()
+
+    async def state_of(self, entity_key: int, timeout: float) -> EntityState | None:
+        """The entity's state once the state callback had it (one with a value); None if none came in time."""
+        if entity_key in self._delivered:
+            return self._delivered[entity_key]
+        awaited = self._awaited.setdefault(entity_key, asyncio.get_running_loop().create_future())
+        try:
+            return await asyncio.wait_for(asyncio.shield(awaited), timeout)
+        except TimeoutError:
+            return None
 
     async def send_command(self, entity_key: int, component_type: str, command_args: dict[str, Any]):
         if self._client is None or not self.ready:
@@ -267,6 +285,11 @@ class ESPhomeDeviceConnection:
                 await self.on_state_callback(self.device_id, entity, state)
             except Exception:
                 logger.exception(f"Error handling state of {entity.name} on {self.device_id}")
+            if getattr(state, "missing_state", False):  # a sensor that has not published yet
+                continue
+            self._delivered[state.key] = state
+            if (awaited := self._awaited.pop(state.key, None)) is not None and not awaited.done():
+                awaited.set_result(state)
 
     async def _report_availability(self, available: bool, reason: str | None):
         if self.on_availability_callback is None or self._available == available:

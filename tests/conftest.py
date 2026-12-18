@@ -25,6 +25,7 @@ from tests.virtual.runner import ENCRYPTED, PLAIN, SKETCHES, VirtualDevice, buil
 
 def pytest_configure(config: pytest.Config):
     config.addinivalue_line("markers", "catalogue: sweep over one virtual node per entity kind (run with -m catalogue)")
+    config.addinivalue_line("markers", "probe: discovered nodes are read before pairing, as in production")
 
 
 @pytest.fixture(scope="session")
@@ -39,7 +40,8 @@ _BUILD_ERRORS: dict[str, str | None] = {}
 def pytest_collection_finish(session: pytest.Session):
     """Build the virtual devices before the first test that needs one, outside any test timeout."""
     if any(
-        {"device", "encrypted_device", "extras_device", "keyless_device"} & set(getattr(item, "fixturenames", ()))
+        {"device", "encrypted_device", "extras_device", "keyless_device", "hints_device"}
+        & set(getattr(item, "fixturenames", ()))
         for item in session.items
     ):
         for sketch in SKETCHES:
@@ -80,6 +82,18 @@ async def zeroconf(mdns: FakeMDNS) -> AsyncIterator[ZeroconfDiscoveryService]:
 @pytest.fixture
 def peripherals(zeroconf: ZeroconfDiscoveryService) -> Peripherals:
     return Peripherals({"mdns": zeroconf.endpoint})
+
+
+@pytest.fixture(autouse=True)
+def _no_probe(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    """Reading a discovered node opens a connection of its own: the suites that count connections, or fail one on
+    purpose, run without it."""
+    if request.node.get_closest_marker("probe") is None:
+
+        async def skip(self: ESPhomeController, device_id: Any, *args: Any):
+            self._probing.discard(device_id)
+
+        monkeypatch.setattr(ESPhomeController, "_probe", skip)
 
 
 @pytest.fixture

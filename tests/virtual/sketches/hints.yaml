@@ -1,0 +1,35 @@
+# Virtual node that says about itself what the pairing form asks for: room, icon, category, main entity, descriptions.
+esphome:
+  name: test_node_hints
+  area: Kitchen
+
+host:
+  mac_address: "98:35:69:ab:f6:81"
+
+api:
+  port: 6057
+
+logger:
+
+switch:
+  - platform: template
+    name: "Fan"
+    id: fan_switch
+    optimistic: true
+  - platform: template
+    name: "Relay"
+    id: relay_switch
+    icon: mdi:power-socket-eu
+    optimistic: true
+
+text_sensor:
+  - platform: template
+    name: "MajorDom"
+    entity_category: diagnostic
+    disabled_by_default: true
+    lambda: |-
+      return {
+        "category: light\n"
+        "main: relay\n"
+        "about relay: Switches the kitchen socket\n"
+      };
