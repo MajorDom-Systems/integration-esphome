@@ -159,7 +159,9 @@ async def test_a_lost_link_during_a_command_is_unreachable_and_recorded(
 
 
 async def test_the_connection_wraps_a_library_connection_error_as_unreachable():
-    connection = ESPhomeDeviceConnection(UUID(int=1), ["localhost"], 6053, None, lambda *_: None)
+    async def ignore_state(*_): ...
+
+    connection = ESPhomeDeviceConnection(UUID(int=1), ["localhost"], 6053, None, ignore_state)
     client = Mock()
     client.switch_command.side_effect = APIConnectionError("socket closed")
     connection._client = client
