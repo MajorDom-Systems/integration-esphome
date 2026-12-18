@@ -57,6 +57,7 @@ from .models import (
     ESPhomeParameterIntegrationData,
     ParameterSpec,
 )
+from .product import product_identity
 from .setup_code import RpcService, SetupCode
 
 logger = logging.getLogger(__name__)
@@ -339,6 +340,7 @@ class ESPhomeController(
             device_id = self._node_uuid(mac, node_name)
             addresses = self._announced_addresses(service_info, node_name)
             if device_id in self._paired:
+                await self._update_device(device_id, product=product_identity(properties))
                 await self._refresh_addresses(device_id, addresses)
                 self._refuse_setup(node_name, device_id, properties.get("friendly_name") or node_name)
                 return
@@ -361,6 +363,7 @@ class ESPhomeController(
                 device_category=None,  # a node may host anything
                 device_icon=None,
                 expected_credentials_options=credentials_options,
+                product=product_identity(properties),
             )
             keyless = "api_encryption_supported" in properties
             zero_psk = properties.get("api_provisioning") == "zero-psk"
@@ -855,6 +858,7 @@ class ESPhomeController(
             draft.available = True
             draft.last_error = None
             draft.integration_data.addresses = conn.addresses
+            draft.product = known.product
 
             self._refuse_if_stopped(run)
             previous = self._unpark(discovery.id)  # an earlier attempt the Hub never saved
