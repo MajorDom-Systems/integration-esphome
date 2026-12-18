@@ -227,6 +227,44 @@ its parameters against `EXPECTED` and `UNMAPPED`, reads its states, sends a vali
 has the declared type. `.github/workflows/canary.yml` runs everything monthly against the latest ESPHome and
 `aioesphomeapi` and goes red when upstream adds something unsupported.
 
+### What a sketch says about itself
+
+The app's pairing form starts from what the node says: its room, icon and category, and after pairing its main
+parameter and what each entity does. Stock ESPHome carries the room and the icon:
+
+- **Room**: `esphome: area:` (`suggested_area` on older firmware), a room name the app matches to one of the home's
+  rooms or offers to create.
+- **Icon**: the `icon:` of the main entity (an `mdi:` name, the icon pack the app uses).
+
+ESPHome has no field for the rest, so a sketch sets them in one template text sensor named `MajorDom`, a `key: value`
+per line. No custom component is needed, and the sensor is no parameter of the device:
+
+```yaml
+text_sensor:
+  - platform: template
+    name: "MajorDom"
+    entity_category: diagnostic
+    disabled_by_default: true  # Home Assistant hides it too
+    lambda: |-
+      return {
+        "category: light\n"
+        "main: fireplace\n"
+        "about flame_speed: How fast the flame flares up and dies down\n"
+      };
+```
+
+- `category`: the device category (`light`, `climate`, `multimedia`, `security`, `fire_protection`,
+  `leak_protection`, or free text the app maps).
+- `main`: the object id of the main entity (its name in snake case): its one-tap control becomes the main parameter,
+  and its icon the device's. Without it, the first one-tap control is.
+- `about <object id>`: what that entity does, the description of its parameters.
+
+A node that needs no key from the user (no encryption, a keyless one, or one whose key a kept device record holds) is
+read when it is discovered, once per build of its sketch, so its discovery carries the room, icon and category. One
+with a key of its own says it when it is paired: an icon or category the user left empty is filled in then (its room
+can't be: the user picked one already). The main
+parameter and the descriptions come with its parameters, after pairing.
+
 ### Notes
 
 The device id derives from the node's MAC address (mDNS `mac` TXT record) via the SDK's UUID

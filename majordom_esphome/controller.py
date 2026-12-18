@@ -46,7 +46,7 @@ from majordom_integration_sdk.schemas.device import Discovery
 from majordom_integration_sdk.schemas.parameter import ParameterState, ParameterVisibility
 from pydantic import BaseModel, Field
 
-from . import improv, mapper, thread_provisioning
+from . import hints, improv, mapper, thread_provisioning
 from .bluetooth import ble_source_of
 from .connection import ESPhomeDeviceConnection, KeyRefusedError, describe_error
 from .models import (
@@ -67,6 +67,12 @@ FACTORY_RESET_GRACE = (
     0.5  # the node erases and reboots on its own; this lets the frame leave before the link is dropped
 )
 NODE_APPEAR_TIMEOUT = 60.0  # seconds for a node to announce itself over mDNS once it has joined Wi-Fi or Thread
+HINTS_TIMEOUT = 6.0  # seconds for the sketch's hints sensor to have a value: it publishes within 5 s of a boot
+PROBE_TIMEOUT = 10.0  # seconds to read what an unpaired node says about itself
+
+
+async def _ignore_state(device_id: UUID, entity: EntityInfo, state: EntityState):
+    pass
 
 
 @dataclass
@@ -129,6 +135,9 @@ class ESPhomeController(
         self._discoveries: dict[UUID, Discovery] = {}
         self._discovery_data: dict[UUID, _DiscoveryData] = {}
         self._discovery_names: dict[str, UUID] = {}  # mDNS record name -> discovery id, for goodbyes
+        # what an unpaired node said about itself, for its discovery: discovery id -> (its config hash, the fields)
+        self._probed: dict[UUID, tuple[str | None, dict[str, Any]]] = {}
+        self._probing: set[UUID] = set()
         self._zeroconf_cancel: Callable[[], None] | None = None
         self._ble_cancel: Callable[[], None] | None = None
         self._improv_nodes: dict[UUID, _ImprovNode] = {}
@@ -205,6 +214,7 @@ class ESPhomeController(
         self._discoveries.clear()
         self._discovery_data.clear()
         self._discovery_names.clear()
+        self._probed.clear()
         self._improv_nodes.clear()
         self._ble_names.clear()
 
@@ -345,9 +355,10 @@ class ESPhomeController(
             port = service_info.port or 6053
             # a key is configured: the user's, unless it is one a saved device holds.
             # Even then the user may enter one: the node may have been reflashed with a key of its own since.
+            kept_key = await self._kept_key(device_id) if "api_encryption" in properties else None
             if "api_encryption" not in properties:
                 credentials_options = [CredentialsType.none]
-            elif await self._kept_key(device_id) is None:
+            elif kept_key is None:
                 credentials_options = [CredentialsType.secret]
             else:
                 credentials_options = [CredentialsType.none, CredentialsType.secret]
@@ -365,6 +376,15 @@ class ESPhomeController(
             keyless = "api_encryption_supported" in properties
             zero_psk = properties.get("api_provisioning") == "zero-psk"
             self._discovery_data[device_id] = _DiscoveryData(addresses, port, mac, keyless, zero_psk)
+            config_hash = properties.get("config_hash")
+            probed = self._probed.get(device_id)
+            if probed is not None:
+                discovery = discovery.model_copy(update=probed[1])
+            opens = "api_encryption" not in properties or kept_key is not None  # else only the user's key does
+            if opens and (probed is None or probed[0] != config_hash) and device_id not in self._probing:
+                self._probing.add(device_id)
+                psk = kept_key or (ZERO_NOISE_PSK if keyless and zero_psk else None)
+                self._spawn(self._probe(device_id, config_hash, psk))
             self._discovery_names[service_info.name] = device_id
             for ble_name, joined in self._joining.items():
                 if improv.is_node(ble_name, node_name) and not joined.done():
@@ -582,7 +602,7 @@ class ESPhomeController(
             logger.exception(f"Error handling state for {entity.name}")
 
     def _events(self, device_id: UUID, entity: EntityInfo, state: EntityState) -> list[DeviceParameterChange]:
-        component = mapper.component_type_of(entity)
+        component = self._component_of(entity)
         if component is None:
             return []
         exposed = {spec.sub_field: spec for spec in mapper.parameter_specs(entity, component)}
@@ -627,12 +647,10 @@ class ESPhomeController(
                 parameter_id = self._parameter_id(device_id, entity, field)
                 events.append(DeviceParameterChange(physical_id=device_id, parameter_id=parameter_id, value=value))
         values = {event.parameter_id: event.value for event in events}
-        parameters = [
-            self._build_parameter(device_id, entity, component, spec)
-            for entity in entities.values()
-            if (component := mapper.component_type_of(entity)) is not None
-            for spec in mapper.parameter_specs(entity, component)
-        ]
+        hint = hints.entity_of(entities.values())
+        found = hints.parse(self._states.get(device_id, {}).get(hint.key) if hint else None)
+        parameters = self._parameters(device_id, entities, found)
+        main = self._main_of(parameters, found.main)
         main_parameter = device.main_parameter if any(p.id == device.main_parameter for p in parameters) else None
         return ESPhomeDeviceState.model_validate(
             device.model_dump()
@@ -643,12 +661,76 @@ class ESPhomeController(
                     )
                     for p in parameters
                 ],
-                "main_parameter": main_parameter
-                or next((p.id for p in parameters if p.can_be_main_parameter and p.role == "control"), None),
+                "main_parameter": main_parameter or (main.id if main else None),
                 "available": True,
                 "last_error": None,
             }
         )
+
+    @staticmethod
+    def _component_of(entity: EntityInfo) -> str | None:
+        return None if hints.is_hints(entity) else mapper.component_type_of(entity)
+
+    def _parameters(
+        self, device_id: UUID, entities: dict[int, EntityInfo], found: hints.Hints
+    ) -> list[ESPhomeParameter]:
+        parameters = []
+        for entity in entities.values():
+            if (component := self._component_of(entity)) is None:
+                continue
+            for spec in mapper.parameter_specs(entity, component):
+                parameter = self._build_parameter(device_id, entity, component, spec)
+                parameter.description = found.descriptions.get(entity.object_id)
+                parameters.append(parameter)
+        return parameters
+
+    @staticmethod
+    def _main_of(parameters: list[ESPhomeParameter], main: str | None) -> ESPhomeParameter | None:
+        """The first one-tap control of the sketch's main entity, else the first one-tap control."""
+        controls = [p for p in parameters if p.can_be_main_parameter and p.role == "control"]
+        return next((p for p in controls if p.integration_data.object_id == main), None) or next(iter(controls), None)
+
+    async def _suggestions(self, device_id: UUID, connection: ESPhomeDeviceConnection) -> hints.Suggestions:
+        """What a connected node says about itself for the pairing form. The main parameter only when the sketch names
+        one: else the first fetch picks it."""
+        entities = connection.get_entities()
+        hint = hints.entity_of(entities.values())
+        found = hints.parse(await connection.state_of(hint.key, HINTS_TIMEOUT) if hint else None)
+        main = self._main_of(self._parameters(device_id, entities, found), found.main)
+        icon = next(
+            (e.icon for e in entities.values() if main and e.object_id == main.integration_data.object_id and e.icon),
+            None,
+        )
+        main_parameter = main.id if main and found.main else None
+        return hints.Suggestions(icon, found.category, main_parameter)
+
+    async def _probe(self, device_id: UUID, config_hash: str | None, psk: str | None):
+        """Read what an unpaired node says about itself, which needs no key of the user's, onto its discovery: the
+        pairing form starts from it. Once per build of its sketch (its config hash); a node that doesn't answer keeps
+        its discovery as it is."""
+        data = self._discovery_data.get(device_id)
+        if data is None:
+            self._probing.discard(device_id)
+            return
+        connection = ESPhomeDeviceConnection(device_id, data.addresses, data.port, psk, on_state=_ignore_state)
+        try:
+            await connection.start()
+            await connection.wait_ready(PROBE_TIMEOUT)
+            said = await self._suggestions(device_id, connection)
+            room = hints.room_of(await connection.read_device_info())
+        except Exception as exc:
+            logger.debug(f"Could not read what {device_id} says about itself: {exc!r}")
+            return
+        finally:
+            self._probing.discard(device_id)
+            await connection.stop()
+        fields = {"device_icon": said.icon, "device_category": said.category, "suggested_room": room}
+        self._probed[device_id] = (config_hash, fields)
+        if (known := self._discoveries.get(device_id)) is not None and (
+            updated := known.model_copy(update=fields)
+        ) != known:
+            self._discoveries[device_id] = updated
+            await self.output.controller_did_update_discovery(self, updated)
 
     def _build_parameter(
         self, device_id: UUID, entity: EntityInfo, component: str, spec: ParameterSpec, parent: str | None = None
@@ -851,6 +933,11 @@ class ESPhomeController(
                 )
             await conn.start()
             await conn.wait_ready()
+            # what the user left empty, as the node says (a node read before pairing filled the form with it already)
+            said = await self._suggestions(draft.physical_id, conn)
+            draft.icon = draft.icon or said.icon
+            draft.category = draft.category or said.category
+            draft.main_parameter = draft.main_parameter or said.main_parameter
 
             draft.available = True
             draft.last_error = None
