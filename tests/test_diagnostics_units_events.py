@@ -44,6 +44,7 @@ def test_the_entity_category_decides_the_visibility(category: EntityCategory, vi
         ("ms", ParameterUnit.millisecond),
         ("h", ParameterUnit.hour),
         ("dB", ParameterUnit.decibel),
+        ("dBm", ParameterUnit.dbm),
         ("B", ParameterUnit.bytes),
     ],
 )

@@ -29,7 +29,7 @@ UNITS_BY_SYMBOL: dict[str, ParameterUnit] = {
     "ms": ParameterUnit.millisecond,
     "h": ParameterUnit.hour,
     "db": ParameterUnit.decibel,
-    "dbm": ParameterUnit.decibel,
+    "dbm": ParameterUnit.dbm,
     "b": ParameterUnit.bytes,
 }
 
