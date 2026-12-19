@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from aioesphomeapi import ZERO_NOISE_PSK, APIClient, ButtonInfo, EntityInfo, EntityState
+from aioesphomeapi import Event as EventState
 from majordom_integration_sdk import (
     AbstractController,
     DeviceIdTakenError,
@@ -617,7 +618,7 @@ class ESPhomeController(
         events = [
             event
             for key, state in self._states.get(device_id, {}).items()
-            if key in entities
+            if key in entities and not isinstance(state, EventState)  # a past press is not a current value
             for event in self._events(device_id, entities[key], state)
         ]
         for entity in entities.values():

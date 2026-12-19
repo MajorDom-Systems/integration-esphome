@@ -1,0 +1,72 @@
+"""Visibility by entity category, units that used to show as plain numbers, and event entities (library objects)."""
+
+from typing import Any
+
+import pytest
+from aioesphomeapi import EntityCategory, EventInfo, SensorInfo
+from aioesphomeapi import Event as EventState
+from majordom_integration_sdk.schemas.parameter import (
+    ParameterDataType,
+    ParameterRole,
+    ParameterUnit,
+    ParameterVisibility,
+)
+
+from majordom_esphome import mapper
+from majordom_esphome.esphome_spec import get_unit
+
+Sensor: Any = SensorInfo
+Event: Any = EventInfo
+Pressed: Any = EventState
+
+
+@pytest.mark.parametrize(
+    ("category", "visibility"),
+    [
+        (EntityCategory.NONE, ParameterVisibility.user),
+        (EntityCategory.CONFIG, ParameterVisibility.setting),
+        (EntityCategory.DIAGNOSTIC, ParameterVisibility.system),
+    ],
+)
+def test_the_entity_category_decides_the_visibility(category: EntityCategory, visibility: ParameterVisibility):
+    entity = Sensor(object_id="uptime", key=1, name="Uptime", entity_category=category)
+
+    assert mapper.visibility_of(entity) == visibility
+
+
+@pytest.mark.parametrize(
+    ("symbol", "unit"),
+    [
+        ("hPa", ParameterUnit.hectopascal),
+        ("ppb", ParameterUnit.ppb),
+        ("mm", ParameterUnit.millimeters),
+        ("cm", ParameterUnit.centimeters),
+        ("ms", ParameterUnit.millisecond),
+        ("h", ParameterUnit.hour),
+        ("dB", ParameterUnit.decibel),
+        ("dBm", ParameterUnit.dbm),
+        ("B", ParameterUnit.bytes),
+    ],
+)
+def test_units_that_were_plain_numbers_are_mapped(symbol: str, unit: ParameterUnit):
+    assert get_unit(None, symbol) == unit
+
+
+@pytest.fixture
+def doorbell() -> EventInfo:
+    return Event(object_id="doorbell", key=5, name="Doorbell", event_types=["ring", "long_ring"])
+
+
+def test_an_event_entity_is_an_event_parameter_labelled_with_its_types(doorbell: EventInfo):
+    component = mapper.component_type_of(doorbell)
+    assert component is not None
+
+    (spec,) = mapper.parameter_specs(doorbell, component)
+
+    assert (spec.sub_field, spec.data_type, spec.role) == ("state", ParameterDataType.enum, ParameterRole.event)
+    assert spec.valid_values == {0: "ring", 1: "long_ring"}
+
+
+def test_an_event_is_reported_as_the_index_of_its_type(doorbell: EventInfo):
+    assert mapper.state_values(doorbell, Pressed(key=5, event_type="long_ring")) == {"state": 1}
+    assert mapper.state_values(doorbell, Pressed(key=5, event_type="unknown")) == {}

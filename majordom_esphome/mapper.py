@@ -18,6 +18,7 @@ from aioesphomeapi import (
     EntityCategory,
     EntityInfo,
     EntityState,
+    EventInfo,
     FanState,
     LightColorCapability,
     LightInfo,
@@ -31,6 +32,7 @@ from aioesphomeapi import (
     SwitchState,
     TextSensorState,
 )
+from aioesphomeapi import Event as EventState
 from majordom_integration_sdk import InvalidCommandError
 from majordom_integration_sdk.schemas.parameter import (
     ParameterDataType,
@@ -79,6 +81,7 @@ HANDLED: dict[str, frozenset[str]] = {
     "number": frozenset({"state"}),
     "select": frozenset({"state"}),
     "button": frozenset(),
+    "event": frozenset({"event_type"}),  # the one state is exposed as an index of the entity's event types
     "fan": frozenset({"state", "speed"}),  # `speed` is the legacy three-step enum, speed_level replaces it
     "cover": frozenset({"position", "current_operation", "legacy_state"}),
     "light": frozenset(
@@ -104,7 +107,9 @@ def component_type_of(entity: EntityInfo) -> str | None:
 def visibility_of(entity: EntityInfo) -> ParameterVisibility:
     if entity.disabled_by_default:
         return ParameterVisibility.system
-    if entity.entity_category != EntityCategory.NONE:  # configuration and diagnostics
+    if entity.entity_category == EntityCategory.DIAGNOSTIC:
+        return ParameterVisibility.system
+    if entity.entity_category == EntityCategory.CONFIG:
         return ParameterVisibility.setting
     return ParameterVisibility.user
 
@@ -134,6 +139,9 @@ def _hand_written_specs(entity: EntityInfo, component: ESPhomeComponentType) -> 
             return [ParameterSpec("state", decimal, sensor, unit)]
         case ESPhomeComponentType.BUTTON, _:
             return [ParameterSpec("state", ParameterDataType.none, control)]
+        case ESPhomeComponentType.EVENT, EventInfo():
+            types: dict[int, str] = dict(enumerate(entity.event_types))
+            return [ParameterSpec("state", ParameterDataType.enum, ParameterRole.event, valid_values=types)]
         case ESPhomeComponentType.NUMBER, NumberInfo():
             return [
                 ParameterSpec("state", decimal, control, unit, entity.min_value, entity.max_value, entity.step or None)
@@ -245,6 +253,9 @@ def state_values(entity: EntityInfo, state: EntityState) -> dict[str, Any]:
             values = {"state": _number(state.state)}
         case TextSensorState():
             values = {"state": str(state.state)}
+        case EventState():
+            types = entity.event_types if isinstance(entity, EventInfo) else []
+            values = {"state": types.index(state.event_type) if state.event_type in types else None}
         case SwitchState() | BinarySensorState() | FanState():
             values = {"state": bool(state.state)}
         case _:

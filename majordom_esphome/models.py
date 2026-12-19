@@ -32,6 +32,7 @@ class ESPhomeComponentType(StrEnum):
     FAN = "fan"
     CLIMATE = "climate"
     TEXT_SENSOR = "text_sensor"
+    EVENT = "event"
 
 
 class ESPhomeDeviceIntegrationData(BaseModel):
