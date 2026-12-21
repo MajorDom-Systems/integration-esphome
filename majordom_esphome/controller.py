@@ -702,7 +702,7 @@ class ESPhomeController(
             None,
         )
         main_parameter = main.id if main and found.main else None
-        return hints.Suggestions(icon, found.category, main_parameter)
+        return hints.Suggestions(icon, found.category, main_parameter, found.rooms)
 
     async def _probe(self, device_id: UUID, config_hash: str | None, psk: str | None):
         """Read what an unpaired node says about itself, which needs no key of the user's, onto its discovery: the
@@ -717,14 +717,14 @@ class ESPhomeController(
             await connection.start()
             await connection.wait_ready(PROBE_TIMEOUT)
             said = await self._suggestions(device_id, connection)
-            room = hints.room_of(await connection.read_device_info())
+            rooms = hints.rooms_of(await connection.read_device_info(), said.rooms)
         except Exception as exc:
             logger.debug(f"Could not read what {device_id} says about itself: {exc!r}")
             return
         finally:
             self._probing.discard(device_id)
             await connection.stop()
-        fields = {"device_icon": said.icon, "device_category": said.category, "suggested_room": room}
+        fields = {"device_icon": said.icon, "device_category": said.category, "suggested_rooms": rooms}
         self._probed[device_id] = (config_hash, fields)
         if (known := self._discoveries.get(device_id)) is not None and (
             updated := known.model_copy(update=fields)

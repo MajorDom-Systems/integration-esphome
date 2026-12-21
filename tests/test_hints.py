@@ -18,7 +18,7 @@ from tests.virtual.runner import HINTS, VirtualDevice
 pytestmark = pytest.mark.probe
 
 # what the hints node's sketch says
-SAID = {"device_icon": "mdi:power-socket-eu", "device_category": "light", "suggested_room": "Kitchen"}
+SAID = {"device_icon": "mdi:power-socket-eu", "device_category": "light", "suggested_rooms": ["Kitchen", "Hall"]}
 ADVERT = Advert(name=HINTS.name, mac=HINTS.mac, port=HINTS.port)
 
 
@@ -47,11 +47,16 @@ async def paired(controller: ESPhomeController, discovery: Discovery) -> ESPhome
 
 
 def test_the_hints_are_a_key_and_value_per_line():
-    text = "category: light\nmain: relay\nabout relay: Switches the socket: the left one\n\nnonsense\nmain:\n"
+    text = (
+        "rooms: Bathroom, , Kitchen\ncategory: light\nmain: relay\nabout relay: Switches the socket: the left one\n"
+        "\nnonsense\nmain:\n"
+    )
 
     found = hints.parse(TextSensorState.from_dict({"key": 1, "state": text}))
 
-    assert found == hints.Hints("light", "relay", {"relay": "Switches the socket: the left one"})
+    assert found == hints.Hints(
+        ("Bathroom", "Kitchen"), "light", "relay", {"relay": "Switches the socket: the left one"}
+    )
 
 
 def test_a_sensor_without_a_state_says_nothing():
@@ -59,10 +64,12 @@ def test_a_sensor_without_a_state_says_nothing():
     assert hints.parse(None) == hints.Hints()
 
 
-def test_the_room_is_the_area_else_the_older_suggested_area():
-    assert hints.room_of(DeviceInfo.from_dict({"area": {"name": "Kitchen"}, "suggested_area": "Hall"})) == "Kitchen"
-    assert hints.room_of(DeviceInfo.from_dict({"suggested_area": "Hall"})) == "Hall"
-    assert hints.room_of(DeviceInfo.from_dict({})) is None
+def test_the_rooms_are_the_area_else_the_older_suggested_area_then_the_sketch_s_own():
+    both = DeviceInfo.from_dict({"area": {"name": "Kitchen"}, "suggested_area": "Hall"})
+    assert hints.rooms_of(both, ("Bathroom", "Kitchen")) == ["Kitchen", "Bathroom"]
+    assert hints.rooms_of(DeviceInfo.from_dict({"suggested_area": "Hall"}), ()) == ["Hall"]
+    assert hints.rooms_of(DeviceInfo.from_dict({}), ("Bathroom",)) == ["Bathroom"]
+    assert hints.rooms_of(DeviceInfo.from_dict({}), ()) == []
 
 
 async def test_a_node_that_needs_no_key_tells_its_discovery_what_it_says(
@@ -82,7 +89,7 @@ async def test_what_it_said_stays_when_it_announces_itself_again(
     await mdns.announce(Advert(name=HINTS.name, mac=HINTS.mac, port=HINTS.port, friendly_name="Socket"))
 
     (updated,) = controller.discoveries.values()
-    assert (updated.device_name, updated.suggested_room) == ("Socket", "Kitchen")
+    assert (updated.device_name, updated.suggested_rooms) == ("Socket", ["Kitchen", "Hall"])
 
 
 async def test_a_node_only_the_user_s_key_opens_is_not_read_before_pairing(
@@ -92,7 +99,7 @@ async def test_a_node_only_the_user_s_key_opens_is_not_read_before_pairing(
 
     assert controller._probing == set()
     (discovery,) = controller.discoveries.values()
-    assert (discovery.device_icon, discovery.device_category, discovery.suggested_room) == (None, None, None)
+    assert (discovery.device_icon, discovery.device_category, discovery.suggested_rooms) == (None, None, [])
 
 
 async def test_pairing_fills_in_what_the_user_left_empty(paired: ESPhomeDevice):

@@ -233,7 +233,7 @@ The app's pairing form starts from what the node says: its room, icon and catego
 parameter and what each entity does. Stock ESPHome carries the room and the icon:
 
 - **Room**: `esphome: area:` (`suggested_area` on older firmware), a room name the app matches to one of the home's
-  rooms or offers to create.
+  rooms or offers to create. More rooms can follow in the `MajorDom` sensor below.
 - **Icon**: the `icon:` of the main entity (an `mdi:` name, the icon pack the app uses).
 
 ESPHome has no field for the rest, so a sketch sets them in one template text sensor named `MajorDom`, a `key: value`
@@ -247,12 +247,15 @@ text_sensor:
     disabled_by_default: true  # Home Assistant hides it too
     lambda: |-
       return {
+        "rooms: Living room, Kitchen\n"
         "category: light\n"
         "main: fireplace\n"
         "about flame_speed: How fast the flame flares up and dies down\n"
       };
 ```
 
+- `rooms`: more rooms the device fits, comma-separated, most likely first, after the `area`. A leak sensor may say
+  `rooms: Bathroom, Kitchen`: the app presets the first and puts them first in the room picker.
 - `category`: the device category (`light`, `climate`, `multimedia`, `security`, `fire_protection`,
   `leak_protection`, or free text the app maps).
 - `main`: the object id of the main entity (its name in snake case): its one-tap control becomes the main parameter,

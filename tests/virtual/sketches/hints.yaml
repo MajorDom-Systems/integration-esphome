@@ -29,6 +29,7 @@ text_sensor:
     disabled_by_default: true
     lambda: |-
       return {
+        "rooms: Hall, Kitchen\n"
         "category: light\n"
         "main: relay\n"
         "about relay: Switches the kitchen socket\n"
