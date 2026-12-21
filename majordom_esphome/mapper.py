@@ -42,7 +42,7 @@ from majordom_integration_sdk.schemas.parameter import (
 )
 
 from . import generic
-from .esphome_spec import get_unit
+from .esphome_spec import get_unit, scale_of
 from .generic import as_bool as _as_bool
 from .generic import as_number as _as_number
 from .models import ESPhomeComponentType, ESPhomeParameter, ESPhomeParameterType, ParameterSpec
@@ -127,6 +127,7 @@ def _hand_written_specs(entity: EntityInfo, component: ESPhomeComponentType) -> 
     control, sensor = ParameterRole.control, ParameterRole.sensor
     decimal, boolean = ParameterDataType.decimal, ParameterDataType.bool
     unit = get_unit(getattr(entity, "device_class", None), getattr(entity, "unit_of_measurement", None))
+    scale = scale_of(getattr(entity, "unit_of_measurement", None))
 
     match component, entity:
         case ESPhomeComponentType.SWITCH | ESPhomeComponentType.FAN, _:
@@ -136,16 +137,15 @@ def _hand_written_specs(entity: EntityInfo, component: ESPhomeComponentType) -> 
         case ESPhomeComponentType.TEXT_SENSOR, _:
             return [ParameterSpec("state", ParameterDataType.string, sensor)]
         case ESPhomeComponentType.SENSOR, SensorInfo():
-            return [ParameterSpec("state", decimal, sensor, unit)]
+            return [ParameterSpec("state", decimal, sensor, unit, scale=scale)]
         case ESPhomeComponentType.BUTTON, _:
             return [ParameterSpec("state", ParameterDataType.none, control)]
         case ESPhomeComponentType.EVENT, EventInfo():
             types: dict[int, str] = dict(enumerate(entity.event_types))
             return [ParameterSpec("state", ParameterDataType.enum, ParameterRole.event, valid_values=types)]
         case ESPhomeComponentType.NUMBER, NumberInfo():
-            return [
-                ParameterSpec("state", decimal, control, unit, entity.min_value, entity.max_value, entity.step or None)
-            ]
+            low, high, step = (_scaled(v, scale) for v in (entity.min_value, entity.max_value, entity.step or None))
+            return [ParameterSpec("state", decimal, control, unit, low, high, step, scale=scale)]
         case ESPhomeComponentType.SELECT, SelectInfo():
             options: dict[int, str] = dict(enumerate(entity.options))
             return [ParameterSpec("state", ParameterDataType.enum, control, valid_values=options)]
@@ -201,6 +201,11 @@ def _number(value: float | None) -> float | None:
     return None if value is None or math.isnan(value) else float(value)
 
 
+def _scaled(value: float | None, scale: float) -> float | None:
+    number = _number(value)
+    return number if number is None or scale == 1 else round(number * scale, 9)  # 9: drops float noise, not data
+
+
 def _percent(value: float | None) -> float | None:
     """ESPHome levels are 0-1."""
     number = _number(value)
@@ -250,7 +255,7 @@ def state_values(entity: EntityInfo, state: EntityState) -> dict[str, Any]:
             options = entity.options if isinstance(entity, SelectInfo) else []
             values = {"state": options.index(state.state) if state.state in options else None}
         case SensorState() | NumberState():
-            values = {"state": _number(state.state)}
+            values = {"state": _scaled(state.state, scale_of(getattr(entity, "unit_of_measurement", None)))}
         case TextSensorState():
             values = {"state": str(state.state)}
         case EventState():
@@ -331,7 +336,7 @@ def build_command_args(
         case ESPhomeComponentType.COVER, "position":
             args["position"] = _as_number(value, parameter) / 100
         case ESPhomeComponentType.NUMBER, "state":
-            args["state"] = _as_number(value, parameter)
+            args["state"] = _as_number(value, parameter) / data.scale
         case ESPhomeComponentType.SELECT, "state":
             args["state"] = (parameter.valid_values or {})[generic.enum_key(parameter, value)]
         case ESPhomeComponentType.BUTTON, "state":

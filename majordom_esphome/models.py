@@ -53,6 +53,7 @@ class ESPhomeParameterIntegrationData(BaseModel):
     parameter_type: ESPhomeParameterType
     service_key: int | None = None
     sub_field: str | None = None
+    scale: float = 1.0  # MajorDom value = device value * scale: a unit converted (mm -> meters)
 
 
 class ESPhomeDevice(Device[ESPhomeDeviceIntegrationData]):
@@ -83,3 +84,4 @@ class ParameterSpec:
     # sub-parameters: the fields of a `struct` value, or the arguments of a `none` command that needs several
     fields: tuple["ParameterSpec", ...] = ()
     local: bool = False  # a setting the integration keeps and applies to later commands; nothing is sent for it
+    scale: float = 1.0  # MajorDom value = device value * scale: a unit converted (mm -> meters)

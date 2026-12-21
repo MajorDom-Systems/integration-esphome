@@ -678,6 +678,7 @@ class ESPhomeController(
                 parameter_type=mapper.PARAMETER_TYPE.get(component, mapper.ESPhomeParameterType.STATE),
                 service_key=entity.key,
                 sub_field=spec.sub_field,
+                scale=spec.scale,
             ),
         )
 
