@@ -217,7 +217,8 @@ async def test_identify_keeps_the_connection(
 ):
     _, connection = mock_connection
 
-    await controller.identify(mock_paired)  # ESPHome has no identify action: nothing to send, nothing may break
+    with pytest.raises(InvalidCommandError, match="can't identify itself"):
+        await controller.identify(mock_paired)  # ESPHome has no identify action: nothing may break
 
     connection.stop.assert_not_awaited()
     await controller.fetch(mock_paired)

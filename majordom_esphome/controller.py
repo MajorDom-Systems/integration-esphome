@@ -18,6 +18,7 @@ from majordom_integration_sdk import (
     DeviceIdTakenError,
     DeviceNotFoundError,
     DeviceUnreachableError,
+    InvalidCommandError,
     MissingCredentialsError,
     Need,
     PeripheralChange,
@@ -251,9 +252,9 @@ class ESPhomeController(
         # The Hub removes the device record after unpair; the repository protocol
         # intentionally does not expose delete() to integrations.
 
-    async def identify(self, device: ESPhomeDevice):
+    async def identify(self, device: ESPhomeDevice, seconds: int = 5):
         # ESPHome has no identify action, so there is nothing to send to the device
-        logger.info(f"Identify called for {device.physical_id}: not supported by ESPHome")
+        raise InvalidCommandError(f"{device.name or 'This device'} can't identify itself")
 
     async def fetch(self, device: ESPhomeDevice) -> ESPhomeDeviceState | None:
         """Take a just paired node in, or connect a paired one whose connection is gone; return it as it reads now,
