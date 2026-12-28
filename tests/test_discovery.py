@@ -1,10 +1,11 @@
 """mDNS discovery: nodes announced through the SDK's zeroconf service become correct discoveries."""
 
 import pytest
-from majordom_integration_sdk.schemas import CredentialsType
+from majordom_integration_sdk.schemas import CredentialsType, ProductIdentity
 from majordom_integration_sdk.testing import RecordingControllerOutput
 
 from majordom_esphome.controller import ESPhomeController
+from majordom_esphome.product import picture_url
 from tests.virtual.mdns import Advert, FakeMDNS, settle
 
 MAC = "983569abf679"
@@ -108,3 +109,39 @@ async def test_incomplete_announcement_never_raises(
     await mdns.announce(incomplete)  # must not break the SDK's discovery loop
 
     assert output.error_log == []
+
+
+async def test_a_project_node_tells_its_product_and_the_picture_next_to_its_package(
+    controller: ESPhomeController, mdns: FakeMDNS
+):
+    await mdns.announce(
+        Advert(
+            project_name="esphome.bluetooth-proxy",
+            package_import_url="github://esphome/firmware/bluetooth-proxy/esp32-generic.yaml@main",
+        )
+    )
+
+    assert next(iter(controller.discoveries.values())).product == ProductIdentity(
+        namespace="esphome",
+        model="esphome.bluetooth-proxy",
+        manufacturer="esphome",
+        image_url="https://raw.githubusercontent.com/esphome/firmware/main/bluetooth-proxy/product.png",
+    )
+
+
+async def test_a_node_without_a_project_tells_no_product(controller: ESPhomeController, mdns: FakeMDNS):
+    await mdns.announce(Advert())
+
+    assert next(iter(controller.discoveries.values())).product is None
+
+
+@pytest.mark.parametrize(
+    ("package", "picture"),
+    [
+        ("github://owner/repo/device.yaml", "https://raw.githubusercontent.com/owner/repo/HEAD/product.png"),
+        ("https://example.com/fw/device.yaml", "https://example.com/fw/product.png"),
+        ("http://example.com/fw/device.yaml", None),
+    ],
+)
+def test_the_picture_is_in_the_package_s_folder(package: str, picture: str | None):
+    assert picture_url(package) == picture
