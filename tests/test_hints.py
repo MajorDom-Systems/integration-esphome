@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import pytest
 import pytest_asyncio
 from aioesphomeapi import DeviceInfo, TextSensorState
-from majordom_integration_sdk.schemas.device import Discovery
+from majordom_integration_sdk.schemas.device import DeviceCategory, Discovery
 from majordom_integration_sdk.testing import RecordingControllerOutput
 
 from majordom_esphome import hints
@@ -55,7 +55,7 @@ def test_the_hints_are_a_key_and_value_per_line():
     found = hints.parse(TextSensorState.from_dict({"key": 1, "state": text}))
 
     assert found == hints.Hints(
-        ("Bathroom", "Kitchen"), "light", "relay", {"relay": "Switches the socket: the left one"}
+        ("Bathroom", "Kitchen"), DeviceCategory.light, "relay", {"relay": "Switches the socket: the left one"}
     )
 
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 from aioesphomeapi import DeviceInfo, EntityInfo, EntityState, TextSensorInfo, TextSensorState
+from majordom_integration_sdk.schemas.device import DeviceCategory
 
 OBJECT_ID = "majordom"
 DESCRIPTION_KEY = "about "  # "about <object id>: what the entity does"
@@ -18,7 +19,7 @@ DESCRIPTION_KEY = "about "  # "about <object id>: what the entity does"
 @dataclass(frozen=True)
 class Hints:
     rooms: tuple[str, ...] = ()
-    category: str | None = None
+    category: DeviceCategory | None = None
     main: str | None = None  # the object id of the main entity
     descriptions: dict[str, str] = field(default_factory=dict)  # object id -> what the entity does
 
@@ -28,7 +29,7 @@ class Suggestions:
     """What the pairing form is filled in with."""
 
     icon: str | None = None
-    category: str | None = None
+    category: DeviceCategory | None = None
     main_parameter: UUID | None = None
     rooms: tuple[str, ...] = ()
 
@@ -56,7 +57,8 @@ def parse(state: EntityState | None) -> Hints:
         else:
             values[key] = value
     rooms = tuple(room.strip() for room in values.get("rooms", "").split(",") if room.strip())
-    return Hints(rooms=rooms, category=values.get("category"), main=values.get("main"), descriptions=descriptions)
+    category = next((category for category in DeviceCategory if category == values.get("category")), None)
+    return Hints(rooms=rooms, category=category, main=values.get("main"), descriptions=descriptions)
 
 
 def rooms_of(info: DeviceInfo, said: Iterable[str]) -> list[str]:
