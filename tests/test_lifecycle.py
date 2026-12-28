@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 from aioesphomeapi import APIClient
+from majordom_integration_sdk import InvalidCommandError
 from majordom_integration_sdk.testing import RecordingControllerOutput
 
 from majordom_esphome.controller import ESPhomeController
@@ -141,7 +142,8 @@ async def test_unpair_stops_the_flow_of_events(
 async def test_identify_leaves_a_working_device(
     controller: ESPhomeController, paired: ESPhomeDevice, device: VirtualDevice, output: RecordingControllerOutput
 ):
-    await controller.identify(paired)  # ESPHome has no identify action: it must be a harmless no-op
+    with pytest.raises(InvalidCommandError):
+        await controller.identify(paired)  # ESPHome has no identify action: it must do no harm
 
     await flip_relay(device)
     await wait_for_value(output, param(paired, "Relay"), lambda v: v is True)
