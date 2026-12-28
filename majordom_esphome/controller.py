@@ -252,7 +252,7 @@ class ESPhomeController(
         # The Hub removes the device record after unpair; the repository protocol
         # intentionally does not expose delete() to integrations.
 
-    async def identify(self, device: ESPhomeDevice):
+    async def identify(self, device: ESPhomeDevice, seconds: int = 5):
         # ESPHome has no identify action, so there is nothing to send to the device
         raise InvalidCommandError(f"{device.name or 'This device'} can't identify itself")
 
