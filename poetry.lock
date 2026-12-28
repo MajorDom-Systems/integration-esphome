@@ -1265,14 +1265,14 @@ dev = ["Sphinx (>=5.0.2)", "doc8 (>=0.11.2)", "pytest (>=7.0.1)", "pytest-xdist 
 
 [[package]]
 name = "majordom-integration-sdk"
-version = "0.6.7"
+version = "0.6.8"
 description = "Models, protocols, tooling and the runtime for building and running MajorDom integrations."
 optional = false
 python-versions = "<4.0,>=3.13"
 groups = ["main", "dev"]
 files = [
-    {file = "majordom_integration_sdk-0.6.7-py3-none-any.whl", hash = "sha256:4b7e43171e441f2a684fd5fa33aa1abbd06e17d2a6550705509842b46c9c680f"},
-    {file = "majordom_integration_sdk-0.6.7.tar.gz", hash = "sha256:5c95123c80d7f419f791ae60572e29ff0e64aa2bb1847714fee29003064b0fad"},
+    {file = "majordom_integration_sdk-0.6.8-py3-none-any.whl", hash = "sha256:33a6cd45d1b28e030d672f88bcea27cf714895743ce2023e8bb1994d1153ab4f"},
+    {file = "majordom_integration_sdk-0.6.8.tar.gz", hash = "sha256:7964237266f2e42edb76c3cef76df186ec4d5d380d482ee3d61056944da53b1c"},
 ]
 
 [package.dependencies]
@@ -2989,4 +2989,4 @@ ifaddr = ">=0.1.7"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "b915b2ebcc6345989f4b9019b8b9941a798c6839155e959606c6dde0e111f08d"
+content-hash = "5fec025b226f5f2440495265feb55bdaf9a11ad972a2919d83d56331b4398a52"
