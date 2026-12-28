@@ -67,7 +67,8 @@ async def test_unmapped_entities_get_parameters_from_the_library_types(extras: E
         ("House Alarm", "command_with_code"): (T.struct, R.control),  # the panel requires a code
         ("House Alarm", "code"): (T.string, R.control),  # its default code, a setting
         ("Date", "date"): (T.struct, R.control),  # year, month and day as its fields
-    }  # the doorbell (an event) is skipped
+        ("Doorbell", "state"): (T.enum, R.event),
+    }
 
 
 async def test_enums_are_integers_labelled_with_the_library_enum_names(extras: ESPhomeDevice):
