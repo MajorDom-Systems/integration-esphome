@@ -444,7 +444,7 @@ EXPECTED: dict[str, dict[str, tuple[T, R]]] = {
         "command_with_code": (T.struct, R.control),  # command and code as its fields: this panel requires a code
         "code": (T.string, R.control),  # the default code, a setting the commands fall back to
     },
-    "event": {},  # one-shot events have no parameters yet
+    "event": {"state": (T.enum, R.event)},  # the last event type, as an index
     "water_heater": {
         "on": (T.bool, R.control),  # a flag of the state bit mask
         "away": (T.bool, R.control),
